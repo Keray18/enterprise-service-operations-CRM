@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import crypto from 'crypto';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
@@ -59,6 +59,14 @@ describe('Phase 1 Acceptance Suite: Role Simplification & Happy Code Standardiza
         csrf,
         user: loginRes.body.data.user,
       };
+    }
+  });
+
+  afterAll(async () => {
+    // Privileged fixtures must not remain active after the suite
+    for (const role of ['SUPER_ADMIN', 'ADMIN']) {
+      const id = sessions[role]?.user?.userId;
+      if (id) await userRepository.setUserActive(id, 'N');
     }
   });
 

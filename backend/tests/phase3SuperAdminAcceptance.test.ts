@@ -50,6 +50,10 @@ describe('Phase 3 — Provider Super Admin & Client Admin Account Governance', (
   });
 
   afterAll(async () => {
+    // Fixture accounts must not linger as active privileged users (e.g. Super Admin count checks)
+    for (const id of [superAdmin.userId, clientAdmin.userId, otherAdmin.userId]) {
+      await userRepository.setUserActive(id, 'N');
+    }
     // Leave no maintenance mode or altered policy behind
     const conn = await getOracleConnection();
     try {
