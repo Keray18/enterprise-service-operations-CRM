@@ -123,7 +123,11 @@ export function isAuthorizedForPath(user: AuthUser | null, pathname: string): bo
     return roles.includes('ADMIN');
   }
 
-  // 3. Admin Workspace (/admin, /admin/masters)
+  // 3. Admin Workspace (/admin). Catalog masters moved to /super-admin/masters (provider only).
+  if (pathname.startsWith('/admin/masters')) {
+    return false;
+  }
+
   if (pathname.startsWith('/admin')) {
     return (
       roles.includes('ADMIN') ||

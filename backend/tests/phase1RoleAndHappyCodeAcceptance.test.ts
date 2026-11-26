@@ -195,10 +195,23 @@ describe('Phase 1 Acceptance Suite: Role Simplification & Happy Code Standardiza
       expect(engOnWh.status).toBe(403);
     });
 
-    it('1.6. ADMIN possesses client administration permissions including masters:manage and masters:import', async () => {
-      expect(sessions['ADMIN'].user.permissions).toContain('masters:manage');
-      expect(sessions['ADMIN'].user.permissions).toContain('masters:import');
+    it('1.6. Catalog masters are managed by SUPER_ADMIN; ADMIN keeps read-only catalog access (V034)', async () => {
+      expect(sessions['SUPER_ADMIN'].user.permissions).toEqual(expect.arrayContaining(['masters:read', 'masters:manage', 'masters:import']));
+      expect(sessions['ADMIN'].user.permissions).toContain('masters:read');
+      expect(sessions['ADMIN'].user.permissions).not.toContain('masters:manage');
+      expect(sessions['ADMIN'].user.permissions).not.toContain('masters:import');
       expect(sessions['ADMIN'].user.permissions).toContain('users:read');
+
+      // Admin can still read the catalog for operational lookups...
+      const read = await request(app).get('/api/v1/catalog/brands').set('Cookie', sessions['ADMIN'].cookie);
+      expect(read.status).toBe(200);
+      // ...but cannot create master data
+      const write = await request(app)
+        .post('/api/v1/catalog/brands')
+        .set('Cookie', sessions['ADMIN'].cookie)
+        .set('x-csrf-token', sessions['ADMIN'].csrf)
+        .send({ brandCode: `P1B${Date.now().toString(36).toUpperCase()}`.slice(0, 20), brandName: 'Admin Attempt Brand' });
+      expect(write.status).toBe(403);
     });
   });
 

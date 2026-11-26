@@ -64,7 +64,8 @@ describe('Bulk Excel Import for Models and Part Codes (Phase 1B.3)', () => {
       fullName: 'Bulk Import Admin',
       passwordHash: adminHash,
     });
-    await rbacRepository.assignRoleToUser(adminUserId, 'ADMIN', 'TEST_SETUP');
+    // Catalog masters are managed by the provider Super Admin (V034)
+    await rbacRepository.assignRoleToUser(adminUserId, 'SUPER_ADMIN', 'TEST_SETUP');
 
     // 2. Setup Call Center user (has masters:read but NOT masters:import or masters:manage)
     const ccHash = await hashPassword(CC_PASS);

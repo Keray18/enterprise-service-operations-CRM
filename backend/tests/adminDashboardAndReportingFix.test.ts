@@ -470,12 +470,12 @@ describe('Admin Operations Dashboard & Reports Runtime Crash Fix Verification', 
       }
     });
 
-    it('Cross-Role Isolation: provider SUPER_ADMIN is strictly denied client business endpoints (Catalog, Finance, Call Center)', async () => {
-      // 1. Catalog Masters
+    it('Cross-Role Isolation: provider SUPER_ADMIN manages catalog masters but is denied client operations (Finance, Call Center)', async () => {
+      // 1. Catalog Masters are provider-managed since V034
       const catRes = await request(app)
         .get('/api/v1/catalog/brands')
         .set('Cookie', users.opsAuditor.cookie);
-      expect(catRes.status).toBe(403);
+      expect(catRes.status).toBe(200);
 
       // 2. Finance Wallets
       const finRes = await request(app)

@@ -62,7 +62,8 @@ describe('Part Codes, HSN/Tax, Geography & Serviceability (Phase 1B.2)', () => {
       fullName: 'Geo & Parts Admin',
       passwordHash: adminHash,
     });
-    await rbacRepository.assignRoleToUser(adminUserId, 'ADMIN', 'TEST_SETUP');
+    // Catalog masters are managed by the provider Super Admin (V034)
+    await rbacRepository.assignRoleToUser(adminUserId, 'SUPER_ADMIN', 'TEST_SETUP');
 
     // 2. Setup Call Center user with masters:read
     const ccHash = await hashPassword(CC_PASS);

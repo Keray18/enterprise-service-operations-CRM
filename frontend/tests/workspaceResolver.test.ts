@@ -109,7 +109,10 @@ describe('Role-Based Landing Page Resolver (P0 Fix)', () => {
     it('should allow Admin on all workspaces, but deny /admin/diagnostics without system:audit', () => {
       const admin = createMockUser(['ADMIN'], ['users:read', 'masters:read']);
       expect(isAuthorizedForPath(admin, '/admin')).toBe(true);
-      expect(isAuthorizedForPath(admin, '/admin/masters')).toBe(true);
+      // Catalog masters are provider-managed (V034): Admin no longer reaches the masters workspace
+      expect(isAuthorizedForPath(admin, '/admin/masters')).toBe(false);
+      expect(isAuthorizedForPath(admin, '/super-admin/masters')).toBe(false);
+      expect(isAuthorizedForPath(createMockUser(['SUPER_ADMIN'], ['masters:manage']), '/super-admin/masters')).toBe(true);
       expect(isAuthorizedForPath(admin, '/call-center')).toBe(true);
       expect(isAuthorizedForPath(admin, '/warehouse')).toBe(true);
       expect(isAuthorizedForPath(admin, '/asf')).toBe(true);

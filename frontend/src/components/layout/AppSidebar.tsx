@@ -60,6 +60,7 @@ const NAV_SECTIONS: NavSection[] = [
     items: [
       { label: 'Platform Health', href: '/super-admin', icon: <DnsIcon fontSize="small" />, requiredRole: 'SUPER_ADMIN' },
       { label: 'Client Admins', href: '/super-admin/admins', icon: <AdminPanelSettingsIcon fontSize="small" />, requiredRole: 'SUPER_ADMIN', requiredPermission: 'admins:manage' },
+      { label: 'Catalog Masters', href: '/super-admin/masters', icon: <CategoryIcon fontSize="small" />, requiredRole: 'SUPER_ADMIN', requiredPermission: 'masters:manage' },
       { label: 'Audit Log', href: '/super-admin/audit', icon: <VerifiedUserIcon fontSize="small" />, requiredRole: 'SUPER_ADMIN', requiredPermission: 'audit:read' },
       { label: 'Configuration', href: '/super-admin/config', icon: <TuneIcon fontSize="small" />, requiredRole: 'SUPER_ADMIN', requiredPermission: 'system:config' },
     ],
@@ -151,13 +152,6 @@ const NAV_SECTIONS: NavSection[] = [
         href: '/admin/engineers',
         icon: <PeopleIcon fontSize="small" />,
         requiredRole: 'ADMIN',
-      },
-      {
-        label: 'Catalog Masters',
-        href: '/admin/masters',
-        icon: <CategoryIcon fontSize="small" />,
-        requiredRole: 'ADMIN',
-        requiredPermission: 'masters:manage',
       },
     ],
   },

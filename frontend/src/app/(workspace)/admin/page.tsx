@@ -1498,33 +1498,6 @@ export default function AdminPage() {
 
             {/* Governance Hub Quick-Links */}
             <Grid container spacing={2}>
-              {/* Catalog Master Console */}
-              <Grid item xs={12} sm={6} md={2.4}>
-                <Paper sx={{ p: 2, height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-                  <Box>
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                      <CategoryIcon color="primary" />
-                      <Typography variant="subtitle2" fontWeight={700}>
-                        Catalog Masters
-                      </Typography>
-                    </Box>
-                    <Typography variant="caption" color="text.secondary">
-                      Brands, Product Taxonomy, Model Matrices, and SLA durations.
-                    </Typography>
-                  </Box>
-                  <Button
-                    component={Link}
-                    href="/admin/masters"
-                    variant="outlined"
-                    size="small"
-                    endIcon={<ArrowForwardIcon />}
-                    sx={{ mt: 2 }}
-                  >
-                    Open Masters
-                  </Button>
-                </Paper>
-              </Grid>
-
               {/* Field Engineer Management */}
               <Grid item xs={12} sm={6} md={2.4}>
                 <Paper sx={{ p: 2, height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
