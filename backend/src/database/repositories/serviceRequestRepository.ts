@@ -1308,20 +1308,20 @@ export class ServiceRequestRepository {
   async queryAsfQueue(
     filters: {
       view?:
-        | 'all'
-        | 'unacknowledged'
-        | 'ready_to_assign'
-        | 'today_appointments'
-        | 'assigned_technicians'
-        | 'scheduled'
-        | 'awaiting_checkin'
-        | 'checked_in'
-        | 'diagnosis_repair'
-        | 'parts_pending'
-        | 'parts_dispatched'
-        | 'awaiting_verification'
-        | 'overdue'
-        | 'assignment_required';
+      | 'all'
+      | 'unacknowledged'
+      | 'ready_to_assign'
+      | 'today_appointments'
+      | 'assigned_technicians'
+      | 'scheduled'
+      | 'awaiting_checkin'
+      | 'checked_in'
+      | 'diagnosis_repair'
+      | 'parts_pending'
+      | 'parts_dispatched'
+      | 'awaiting_verification'
+      | 'overdue'
+      | 'assignment_required';
       locationId?: string;
       assignedEngineerId?: string;
       productId?: string;
@@ -1363,7 +1363,12 @@ export class ServiceRequestRepository {
         }
       } else {
         // Non-centralized, location-scoped
-        if (actorLocationId) {
+        if (filters.view === 'assignment_required') {
+          if (actorLocationId) {
+            binds.actorLocId = actorLocationId;
+            whereClauses.push('(sr.ASSIGNED_LOCATION_ID = :actorLocId OR sr.ASSIGNED_LOCATION_ID IS NULL)');
+          }
+        } else if (actorLocationId) {
           binds.actorLocId = actorLocationId;
           whereClauses.push('sr.ASSIGNED_LOCATION_ID = :actorLocId');
         } else {

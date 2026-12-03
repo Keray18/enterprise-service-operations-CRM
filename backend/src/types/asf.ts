@@ -7,6 +7,7 @@ export interface EligibleEngineerRecord {
   phoneNumber?: string;
   email?: string;
   isActive: 'Y' | 'N';
+  locationId?: string;
   homeLocationId?: string;
   homeLocationCode?: string;
   homeLocationName?: string;
@@ -101,20 +102,20 @@ export interface ReassignComplaintResponse {
 
 export interface AsfQueueFilters {
   view?:
-    | 'all'
-    | 'unacknowledged'
-    | 'ready_to_assign'
-    | 'today_appointments'
-    | 'assigned_technicians'
-    | 'scheduled'
-    | 'awaiting_checkin'
-    | 'checked_in'
-    | 'diagnosis_repair'
-    | 'parts_pending'
-    | 'parts_dispatched'
-    | 'awaiting_verification'
-    | 'overdue'
-    | 'assignment_required';
+  | 'all'
+  | 'unacknowledged'
+  | 'ready_to_assign'
+  | 'today_appointments'
+  | 'assigned_technicians'
+  | 'scheduled'
+  | 'awaiting_checkin'
+  | 'checked_in'
+  | 'diagnosis_repair'
+  | 'parts_pending'
+  | 'parts_dispatched'
+  | 'awaiting_verification'
+  | 'overdue'
+  | 'assignment_required';
   locationId?: string;
   assignedEngineerId?: string;
   productId?: string;

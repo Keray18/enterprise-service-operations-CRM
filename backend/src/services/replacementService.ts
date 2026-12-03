@@ -73,14 +73,27 @@ export class ReplacementService {
   }
 
   async listReplacements(
-    filters: { status?: ReplacementRequestStatus; locationId?: string; search?: string; page?: number; limit?: number },
+    filters: {
+      status?: ReplacementRequestStatus;
+      locationId?: string;
+      search?: string;
+      page?: number;
+      limit?: number;
+    },
     actor: AuthenticatedUser
   ): Promise<{ items: ReplacementRequestRecord[]; total: number }> {
     const isAsf = actor.roles.includes('ASF');
     const isAdmin = actor.roles.includes('ADMIN');
     const isWarehouse = actor.roles.includes('WAREHOUSE');
-    const effectiveLocationId = isAsf && !isAdmin && !isWarehouse && actor.locationId ? actor.locationId : filters.locationId;
-    return replacementRequestRepository.listReplacements({ ...filters, locationId: effectiveLocationId });
+
+    const effectiveLocationId = (isAsf && !isAdmin && !isWarehouse && actor.locationId)
+      ? actor.locationId
+      : filters.locationId;
+
+    return replacementRequestRepository.listReplacements({
+      ...filters,
+      locationId: effectiveLocationId,
+    });
   }
 
   /** Full custody picture for a replacement: handovers, ledger events and installation evidence. */

@@ -91,6 +91,7 @@ export interface ServiceRequest {
     | 'REPLACEMENT_APPROVED'
     | 'REQUEST_FOR_CANCELLATION'
     | 'CALL_CLOSURE_SUBMITTED'
+    | 'REPAIR_COMPLETED'
     | 'CLOSED'
     | 'CANCELLED'
     | 'REPLACED';
@@ -417,7 +418,7 @@ export function useCheckDuplicates(params: {
     queryFn: () => callCenterApi.checkDuplicates(params),
     enabled: Boolean(
       (params.mobile && params.mobile.trim().length >= 10) ||
-        (params.serialNumber && params.serialNumber.trim().length >= 3)
+      (params.serialNumber && params.serialNumber.trim().length >= 3)
     ),
     staleTime: 10 * 1000,
   });

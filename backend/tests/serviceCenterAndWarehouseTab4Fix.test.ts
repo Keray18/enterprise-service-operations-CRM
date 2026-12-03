@@ -52,7 +52,16 @@ describe('P1/P0 Operational Workflow Fix - Service Center, Warehouse Tab 4, Repo
       const whLocs = (locRes.rows || []).filter((r: any) => r.PARTY_TYPE === 'CENTRAL_WAREHOUSE');
 
       asfLocId = asfLocs[0]?.LOCATION_ID || locRes.rows[0]?.LOCATION_ID;
-      foreignAsfLocId = asfLocs[1]?.LOCATION_ID || asfLocId;
+      foreignAsfLocId = asfLocs[1]?.LOCATION_ID || '';
+      if (!foreignAsfLocId || foreignAsfLocId === asfLocId) {
+        const createdLoc = await locationRepository.createLocation({
+          locationCode: `FOR_ASF_${Date.now().toString(36).toUpperCase()}`,
+          locationName: 'Foreign Test Service Center',
+          partyType: 'ASF',
+          isActive: 'Y',
+        });
+        foreignAsfLocId = createdLoc.locationId;
+      }
       whLocId = whLocs[0]?.LOCATION_ID || locRes.rows[0]?.LOCATION_ID;
 
       users.asf.locationId = asfLocId;

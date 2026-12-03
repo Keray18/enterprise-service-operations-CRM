@@ -368,6 +368,16 @@ describe('Phase 2 — Full Operational Workflow Integration Acceptance Suite (15
         happyCode: completionCode,
       });
     expect(closureVerifyRes.status).toBe(200);
+    expect(closureVerifyRes.body.data.status).toBe('REPAIR_COMPLETED');
+
+    // 6. Responsible ASF reviews completed repair and closes complaint (two-step closure)
+    const reviewRes = await request(app)
+      .post(`/api/v1/asf/jobs/${requestId}/review-closure`)
+      .set('Cookie', asf1Cookie)
+      .set('x-csrf-token', asf1Csrf)
+      .send({ remarks: 'Reviewed completed repair and verified closure.' });
+    expect(reviewRes.status).toBe(200);
+    expect(reviewRes.body.data.status).toBe('CLOSED');
 
     // Verify terminal state
     const finalComplaint = await serviceRequestRepository.findById(requestId);

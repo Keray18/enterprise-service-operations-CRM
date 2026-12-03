@@ -268,6 +268,7 @@ export interface Job360DetailResponse {
     canDecideEstimate: boolean;
     canInitiateClosure?: boolean;
     canVerifyHappyCode?: boolean;
+    canReviewClosure?: boolean;
     canRegenerateHappyCode?: boolean;
     canSubmitFeedback?: boolean;
     canRequestReplacement?: boolean;
@@ -368,6 +369,11 @@ export interface SubmitFeedbackPayload {
   rating: number;
   feedbackRemarks?: string;
   qualityAnalysis?: string;
+}
+
+export interface ReviewClosurePayload {
+  remarks?: string;
+  feedback?: SubmitFeedbackPayload;
 }
 
 export interface CreateReplacementPayload {
@@ -528,6 +534,16 @@ export const job360Api = {
   ): Promise<{ success: boolean; message: string; status: string; feedbackToken?: string; feedbackUrl?: string }> => {
     return apiClient.post<{ success: boolean; message: string; status: string; feedbackToken?: string; feedbackUrl?: string }>(
       `/api/v1/asf/jobs/${encodeURIComponent(requestId)}/closure/verify`,
+      payload
+    );
+  },
+
+  reviewClosure: async (
+    requestId: string,
+    payload: ReviewClosurePayload
+  ): Promise<{ success: boolean; message: string; status: string; feedbackToken?: string; feedbackUrl?: string }> => {
+    return apiClient.post<{ success: boolean; message: string; status: string; feedbackToken?: string; feedbackUrl?: string }>(
+      `/api/v1/asf/jobs/${encodeURIComponent(requestId)}/review-closure`,
       payload
     );
   },
@@ -720,6 +736,17 @@ export function useVerifyHappyCode(requestId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (payload: VerifyHappyCodePayload) => job360Api.verifyHappyCode(requestId, payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['job360', requestId] });
+      queryClient.invalidateQueries({ queryKey: ['asfQueue'] });
+    },
+  });
+}
+
+export function useReviewClosure(requestId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: ReviewClosurePayload) => job360Api.reviewClosure(requestId, payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['job360', requestId] });
       queryClient.invalidateQueries({ queryKey: ['asfQueue'] });

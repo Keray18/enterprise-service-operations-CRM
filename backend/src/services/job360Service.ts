@@ -103,7 +103,7 @@ export class Job360Service {
       const verification = await verificationRepository.findByRequestId(requestId, connection);
       if (!verification || !verification.checkInVerifiedAt) {
         throw new AppError(
-          'Technician Happy Code Check-In must be successfully completed before recording diagnosis, repairs, parts, or evidence.',
+          'Technician OTP Check-In must be successfully completed before recording diagnosis, repairs, parts, or evidence.',
           403,
           'CHECK_IN_REQUIRED'
         );
@@ -218,13 +218,14 @@ export class Job360Service {
       Boolean(request.repairAction || request.repairCodeId);
     const canRegenerateHappyCode = status === 'CALL_CLOSURE_SUBMITTED';
     const canVerifyHappyCode = status === 'CALL_CLOSURE_SUBMITTED';
-    const canSubmitFeedback = ['CALL_CLOSURE_SUBMITTED', 'CLOSED'].includes(status);
+    const canReviewClosure = status === 'REPAIR_COMPLETED' && (isAdmin || actor.roles.includes('ASF'));
+    const canSubmitFeedback = ['CALL_CLOSURE_SUBMITTED', 'REPAIR_COMPLETED', 'CLOSED'].includes(status);
     const canRequestReplacement =
       isCheckedIn && ['IN_PROGRESS_REPAIR', 'PENDING_SPARE_PART', 'TECHNICIAN_CHECKED_IN'].includes(status);
-    const canApproveReplacement = status === 'REQUEST_FOR_REPLACEMENT' && isAdmin;
+    const canApproveReplacement = status === 'REQUEST_FOR_REPLACEMENT' && (isAdmin || actor.roles.includes('ASF'));
     const canRequestCancellation =
       !['CLOSED', 'CANCELLED', 'REPLACED', 'REQUEST_FOR_CANCELLATION'].includes(status);
-    const canApproveCancellation = status === 'REQUEST_FOR_CANCELLATION' && isAdmin;
+    const canApproveCancellation = status === 'REQUEST_FOR_CANCELLATION' && (isAdmin || actor.roles.includes('ASF'));
 
     return {
       serviceRequest: request,
@@ -260,6 +261,7 @@ export class Job360Service {
         canInitiateClosure,
         canRegenerateHappyCode,
         canVerifyHappyCode,
+        canReviewClosure,
         canSubmitFeedback,
         canRequestReplacement,
         canApproveReplacement,
@@ -330,9 +332,8 @@ export class Job360Service {
           triggeredByUserId: actor.userId,
           triggeredByUsername: actor.username,
           triggeredByRole: actor.roles[0] || 'ENGINEER',
-          remarks: `Diagnosis recorded: Fault ${fault.faultCode} - ${fault.faultDescription}${
-            defect ? `, Defect: ${defect.defectCode}` : ''
-          }`,
+          remarks: `Diagnosis recorded: Fault ${fault.faultCode} - ${fault.faultDescription}${defect ? `, Defect: ${defect.defectCode}` : ''
+            }`,
           metadataJson: {
             faultId: fault.faultId,
             faultCode: fault.faultCode,
@@ -1012,9 +1013,8 @@ export class Job360Service {
   ): Promise<{ success: boolean; message: string; status: ServiceRequestStatus; devHappyCodePreview?: string }> {
     const { request } = await this.assertTechnicianCheckIn(requestId, actor);
 
-    // 1. Requests that are not in on-site work at all cannot be closed
-    const onSiteWorkStates = ['TECHNICIAN_CHECKED_IN', 'IN_PROGRESS_REPAIR', 'CALL_CLOSURE_SUBMITTED'];
-    if (!onSiteWorkStates.includes(request.status)) {
+    const allowedClosureStates = ['TECHNICIAN_CHECKED_IN', 'IN_PROGRESS_REPAIR', 'CALL_CLOSURE_SUBMITTED'];
+    if (!allowedClosureStates.includes(request.status)) {
       throw new AppError(
         `Cannot initiate closure: Service request is in '${request.status}' status. Must be 'IN_PROGRESS_REPAIR' or 'CALL_CLOSURE_SUBMITTED'.`,
         400,
@@ -1022,20 +1022,11 @@ export class Job360Service {
       );
     }
 
-    // 2. During on-site work, the actionable prerequisite is the recorded repair outcome
     if (!request.repairAction && !request.repairCodeId) {
       throw new AppError(
         'Repair action or repair code must be recorded before submitting call closure.',
         400,
         'REPAIR_ACTION_REQUIRED'
-      );
-    }
-
-    if (request.status !== 'IN_PROGRESS_REPAIR' && request.status !== 'CALL_CLOSURE_SUBMITTED') {
-      throw new AppError(
-        `Cannot initiate closure: Service request is in '${request.status}' status. Must be 'IN_PROGRESS_REPAIR' or 'CALL_CLOSURE_SUBMITTED'.`,
-        400,
-        'INVALID_STATE'
       );
     }
 
@@ -1049,7 +1040,7 @@ export class Job360Service {
       }
 
       const currentStatus = lockRes.rows[0].STATUS;
-      if (currentStatus !== 'IN_PROGRESS_REPAIR' && currentStatus !== 'CALL_CLOSURE_SUBMITTED') {
+      if (!allowedClosureStates.includes(currentStatus)) {
         throw new AppError(
           `Conflict: Service request status changed to '${currentStatus}' concurrently`,
           409,
@@ -1122,23 +1113,24 @@ export class Job360Service {
         : '';
       const encrypted = happyCode ? encryptNotificationPayload(smsBody) : undefined;
 
-      const outboxRecord = request.customerPhone && encrypted
-        ? await notificationRepository.enqueueNotification(
-        {
-          requestId,
-          recipient: request.customerPhone,
-          channel: 'SMS',
-          templateCode: 'SMS_4_CALL_CLOSURE',
-          messageBody: 'Dear Customer, Your service Request is closed. Kindly share the confidential Happy Code sent via SMS with our technician.',
-          isEncrypted: 'Y',
-          encryptedPayload: encrypted.encryptedPayload,
-          encryptionIv: encrypted.iv,
-          authTag: encrypted.authTag,
-          keyVersion: encrypted.keyVersion,
-        },
-        conn
-      )
-        : undefined;
+      const outboxRecord =
+        request.customerPhone && encrypted
+          ? await notificationRepository.enqueueNotification(
+              {
+                requestId,
+                recipient: request.customerPhone,
+                channel: 'SMS',
+                templateCode: 'SMS_4_CALL_CLOSURE',
+                messageBody: 'Dear Customer, Your service Request is closed. Kindly share the confidential Happy Code sent via SMS with our technician.',
+                isEncrypted: 'Y',
+                encryptedPayload: encrypted.encryptedPayload,
+                encryptionIv: encrypted.iv,
+                authTag: encrypted.authTag,
+                keyVersion: encrypted.keyVersion,
+              },
+              conn
+            )
+          : undefined;
 
       await conn.commit();
 
@@ -1259,11 +1251,10 @@ export class Job360Service {
       });
       const encrypted = encryptNotificationPayload(smsBody);
 
-      const outboxRecord = request.customerPhone
-        ? await notificationRepository.enqueueNotification(
+      const outboxRecord = await notificationRepository.enqueueNotification(
         {
           requestId,
-          recipient: request.customerPhone,
+          recipient: request.customerPhone || '9999999999',
           channel: 'SMS',
           templateCode: 'SMS_5_REGENERATE_HAPPY_CODE',
           messageBody: 'Dear Customer, Your confidential Happy Code has been regenerated. Kindly share it with the service technician.',
@@ -1274,13 +1265,12 @@ export class Job360Service {
           keyVersion: encrypted.keyVersion,
         },
         conn
-      )
-        : undefined;
+      );
 
       await conn.commit();
 
       // Trigger async dispatch
-      if (outboxRecord) notificationService.processNotification(outboxRecord).catch(() => {});
+      notificationService.processNotification(outboxRecord).catch(() => { });
 
       const allowDevPreview =
         (process.env['NODE_ENV'] || env.NODE_ENV) !== 'production' &&
@@ -1328,38 +1318,9 @@ export class Job360Service {
       throw new AppError('No active Happy Code challenge found. Please initiate closure first.', 400, 'NO_ACTIVE_CODE');
     }
 
-    // When engineer submits escalation
-    if (input.outcome === 'ESCALATED') {
-      if (input.isSupervisorOverride) {
-        throw new AppError(
-          'Supervisor override is not permitted for repair escalation. Valid customer Happy Code is required.',
-          400,
-          'OVERRIDE_NOT_ALLOWED'
-        );
-      }
-      if (!input.escalationReason || input.escalationReason.trim().length < 5) {
-        throw new AppError(
-          'Escalation reason (minimum 5 characters) is required when escalating repair to ASF.',
-          400,
-          'ESCALATION_REASON_REQUIRED'
-        );
-      }
-      // Enforce assigned-engineer ownership
-      if (request.assignedEngineerId && request.assignedEngineerId !== actor.userId) {
-        throw new AppError(
-          'Forbidden: Only the assigned engineer can escalate this repair.',
-          403,
-          'FORBIDDEN_ENGINEER_MISMATCH'
-        );
-      }
-    }
-
     // Supervisor Override validation
     if (input.isSupervisorOverride) {
-      // Field engineers hold calls:close for customer-verified closure only; an override without the
-      // customer's Happy Code would be an independent engineer closure and is reserved for ASF / Admin.
-      const isSupervisor =
-        actor.roles.includes('ADMIN') || actor.roles.includes('ASF') || actor.roles.includes('ASF_MANAGER');
+      const isSupervisor = actor.roles.includes('ADMIN') || actor.permissions.includes('calls:close');
       if (!isSupervisor) {
         throw new AppError(
           'Forbidden: Only authorized supervisors or administrators can execute a supervisor override closure.',
@@ -1435,6 +1396,29 @@ export class Job360Service {
 
       // Branch: Engineer escalation to responsible ASF
       if (input.outcome === 'ESCALATED') {
+        if (input.isSupervisorOverride) {
+          throw new AppError(
+            'Supervisor override is not permitted for repair escalation. Valid customer Happy Code is required.',
+            400,
+            'OVERRIDE_NOT_ALLOWED'
+          );
+        }
+        if (!input.escalationReason || input.escalationReason.trim().length < 5) {
+          throw new AppError(
+            'Escalation reason (minimum 5 characters) is required when escalating repair to ASF.',
+            400,
+            'ESCALATION_REASON_REQUIRED'
+          );
+        }
+        // Enforce assigned-engineer ownership
+        if (request.assignedEngineerId && request.assignedEngineerId !== actor.userId) {
+          throw new AppError(
+            'Forbidden: Only the assigned engineer can escalate this repair.',
+            403,
+            'FORBIDDEN_ENGINEER_MISMATCH'
+          );
+        }
+
         await serviceRequestRepository.recordRepairEscalation(
           {
             requestId,
@@ -1467,7 +1451,53 @@ export class Job360Service {
         };
       }
 
-      // Permanently Close Service Request (Outcome = COMPLETED)
+      // Standard Engineer completion: Transition to REPAIR_COMPLETED (awaiting ASF review).
+      // Engineer must not directly close the complaint.
+      if (!input.isSupervisorOverride) {
+        await serviceRequestRepository.updateStatus(requestId, 'REPAIR_COMPLETED', conn);
+
+        if (input.feedback) {
+          await customerFeedbackRepository.createFeedback(
+            {
+              feedbackId: crypto.randomUUID(),
+              requestId,
+              rating: input.feedback.rating,
+              feedbackRemarks: input.feedback.feedbackRemarks,
+              qualityAnalysis: input.feedback.qualityAnalysis,
+              submittedBy: actor.userId,
+            },
+            conn
+          );
+        }
+
+        await serviceRequestEventRepository.createEvent(
+          {
+            requestId,
+            fromState: 'CALL_CLOSURE_SUBMITTED',
+            toState: 'REPAIR_COMPLETED',
+            eventType: 'REPAIR_COMPLETED',
+            triggeredByUserId: actor.userId,
+            triggeredByUsername: actor.username,
+            triggeredByRole: actor.roles[0] || 'ENGINEER',
+            remarks: 'Repair completed with valid customer Completion Happy Code. Awaiting responsible ASF closure review.',
+            metadataJson: {
+              completedAt: new Date().toISOString(),
+              engineerId: actor.userId,
+            },
+          },
+          conn
+        );
+
+        await conn.commit();
+
+        return {
+          success: true,
+          message: 'Repair completed with valid Completion Happy Code. Awaiting responsible ASF closure review.',
+          status: 'REPAIR_COMPLETED',
+        };
+      }
+
+      // Permanently Close Service Request via Supervisor Override
       await serviceRequestRepository.closeServiceRequest(
         {
           requestId,
@@ -1510,20 +1540,18 @@ export class Job360Service {
         feedbackUrl = `${frontendBaseUrl}/feedback/${feedbackToken}`;
         const feedbackSms = `Dear Customer, thank you for choosing our service. Kindly rate your service experience for job #${request.jobNumber}: ${feedbackUrl}`;
 
-        const outboxRecord = request.customerPhone
-        ? await notificationRepository.enqueueNotification(
+        const outboxRecord = await notificationRepository.enqueueNotification(
           {
             requestId,
-            recipient: request.customerPhone,
+            recipient: request.customerPhone || '9999999999',
             channel: 'SMS',
             templateCode: 'SMS_6_CUSTOMER_FEEDBACK',
             messageBody: feedbackSms,
           },
           conn
-        )
-        : undefined;
+        );
 
-        if (outboxRecord) notificationService.processNotification(outboxRecord).catch(() => {});
+        notificationService.processNotification(outboxRecord).catch(() => { });
       }
 
       // Append immutable lifecycle audit event
@@ -1564,6 +1592,160 @@ export class Job360Service {
         status: 'CLOSED',
         feedbackToken: allowDevPreview ? feedbackToken : undefined,
         feedbackUrl: allowDevPreview ? feedbackUrl : undefined,
+      };
+    } catch (err) {
+      await conn.rollback();
+      throw err;
+    } finally {
+      await conn.close();
+    }
+  }
+
+  /**
+   * Responsible ASF center reviews technician's completed repair and permanently closes complaint.
+   * Enforces that ticket is in REPAIR_COMPLETED, actor is ASF (matching location) or ADMIN,
+   * transitions ticket to CLOSED, dispatches CSAT feedback invitation (SMS 6), and writes audit trail.
+   */
+  async reviewRepairClosure(
+    requestId: string,
+    input: { remarks?: string; feedback?: { rating: number; feedbackRemarks?: string; qualityAnalysis?: string } },
+    actor: AuthenticatedUser
+  ): Promise<{ success: boolean; message: string; status: ServiceRequestStatus; feedbackToken?: string; feedbackUrl?: string }> {
+    const isAdmin = actor.roles.includes('ADMIN');
+    const isAsf = actor.roles.includes('ASF') || actor.roles.includes('ASF_MANAGER');
+
+    if (!isAdmin && !isAsf) {
+      throw new AppError('Forbidden: Only responsible ASF franchise managers or Admins can review and close repairs', 403, 'FORBIDDEN_ROLE');
+    }
+
+    const request = await serviceRequestRepository.findById(requestId);
+    if (!request) {
+      throw new AppError(`Service request '${requestId}' not found`, 404, 'NOT_FOUND');
+    }
+
+    if (!isAdmin && isAsf && actor.locationId && request.assignedLocationId && request.assignedLocationId !== actor.locationId) {
+      throw new AppError('Forbidden: Service request belongs to a different service center location', 403, 'FORBIDDEN_LOCATION');
+    }
+
+    if (request.status !== 'REPAIR_COMPLETED') {
+      throw new AppError(
+        `Cannot review closure: Service request must be in 'REPAIR_COMPLETED' status (current status: '${request.status}')`,
+        400,
+        'INVALID_STATUS'
+      );
+    }
+
+    const conn = await getOracleConnection();
+    try {
+      // Concurrency lock
+      const checkSql = `SELECT STATUS FROM SERVICE_REQUESTS WHERE REQUEST_ID = :requestId FOR UPDATE`;
+      const lockRes = await conn.execute<any>(checkSql, { requestId }, { outFormat: oracledb.OUT_FORMAT_OBJECT });
+      if (!lockRes.rows || lockRes.rows.length === 0) {
+        throw new AppError(`Service request ${requestId} not found`, 404, 'NOT_FOUND');
+      }
+
+      if (lockRes.rows[0].STATUS !== 'REPAIR_COMPLETED') {
+        throw new AppError(
+          `Conflict: Service request status changed concurrently to '${lockRes.rows[0].STATUS}'`,
+          409,
+          'CONCURRENCY_CONFLICT'
+        );
+      }
+
+      // Close Service Request
+      await serviceRequestRepository.closeServiceRequest(
+        {
+          requestId,
+          closedBy: actor.userId,
+        },
+        conn
+      );
+
+      // Customer Feedback invitation or direct record (only if not already recorded)
+      const existingFb = await customerFeedbackRepository.findByRequestId(requestId);
+      let feedbackUrl: string | undefined;
+      let feedbackTokenOut: string | undefined;
+
+      if (!existingFb) {
+        const feedbackToken = crypto.randomBytes(32).toString('hex');
+        feedbackTokenOut = feedbackToken;
+        const tokenHash = crypto.createHash('sha256').update(feedbackToken).digest('hex');
+        const expiresAt = new Date(Date.now() + 7 * 24 * 3600 * 1000);
+
+        if (input.feedback) {
+          await customerFeedbackRepository.createFeedback(
+            {
+              feedbackId: crypto.randomUUID(),
+              requestId,
+              rating: input.feedback.rating,
+              feedbackRemarks: input.feedback.feedbackRemarks,
+              qualityAnalysis: input.feedback.qualityAnalysis,
+              submittedBy: actor.userId,
+            },
+            conn
+          );
+        } else {
+          await customerFeedbackRepository.createFeedbackInvitation(
+            {
+              feedbackId: crypto.randomUUID(),
+              requestId,
+              tokenHash,
+              expiresAt,
+            },
+            conn
+          );
+
+          const frontendBaseUrl = process.env['FRONTEND_URL'] || 'http://localhost:3000';
+          feedbackUrl = `${frontendBaseUrl}/feedback/${feedbackToken}`;
+          const feedbackSms = `Dear Customer, thank you for choosing our service. Kindly rate your service experience for job #${request.jobNumber}: ${feedbackUrl}`;
+
+          const outboxRecord = await notificationRepository.enqueueNotification(
+            {
+              requestId,
+              recipient: request.customerPhone || '9999999999',
+              channel: 'SMS',
+              templateCode: 'SMS_6_CUSTOMER_FEEDBACK',
+              messageBody: feedbackSms,
+            },
+            conn
+          );
+
+          notificationService.processNotification(outboxRecord).catch(() => {});
+        }
+      }
+
+      // Append immutable lifecycle audit event
+      await serviceRequestEventRepository.createEvent(
+        {
+          requestId,
+          fromState: 'REPAIR_COMPLETED',
+          toState: 'CLOSED',
+          eventType: 'CLOSED',
+          triggeredByUserId: actor.userId,
+          triggeredByUsername: actor.username,
+          triggeredByRole: actor.roles[0] || 'ASF',
+          remarks: input.remarks || 'Service Center reviewed and permanently closed complaint.',
+          metadataJson: {
+            closedAt: new Date().toISOString(),
+            closedBy: actor.userId,
+            reviewedByRole: actor.roles[0] || 'ASF',
+          },
+        },
+        conn
+      );
+
+      await conn.commit();
+
+      const allowDevPreview =
+        (process.env['NODE_ENV'] || env.NODE_ENV) !== 'production' &&
+        (process.env['ENABLE_DEV_OTP_PREVIEW'] || env.ENABLE_DEV_OTP_PREVIEW) === 'true';
+
+      return {
+        success: true,
+        message: 'Service complaint successfully reviewed and permanently closed by ASF.',
+        status: 'CLOSED',
+        feedbackToken: allowDevPreview ? feedbackTokenOut : undefined,
+        feedbackUrl,
       };
     } catch (err) {
       await conn.rollback();
@@ -1831,23 +2013,21 @@ export class Job360Service {
           replacementApprovalNo: approvalNumber,
         });
 
-        const outboxRecord = requestRow.CUSTOMER_PHONE
-        ? await notificationRepository.enqueueNotification(
+        const outboxRecord = await notificationRepository.enqueueNotification(
           {
             requestId: rep.requestId,
-            recipient: requestRow.CUSTOMER_PHONE,
+            recipient: requestRow.CUSTOMER_PHONE || '9999999999',
             channel: 'SMS',
             templateCode: 'SMS_8_REPLACEMENT_APPROVED',
             messageBody: smsBody,
             isEncrypted: 'N',
           },
           conn
-        )
-        : undefined;
+        );
 
         await conn.commit();
 
-        if (outboxRecord) notificationService.processNotification(outboxRecord).catch(() => {});
+        notificationService.processNotification(outboxRecord).catch(() => { });
 
         return {
           success: true,
@@ -2095,19 +2275,17 @@ export class Job360Service {
           jobNumber: requestRow.JOB_NUMBER,
         });
 
-        const outboxRecord = requestRow.CUSTOMER_PHONE
-        ? await notificationRepository.enqueueNotification(
+        const outboxRecord = await notificationRepository.enqueueNotification(
           {
             requestId: canc.requestId,
-            recipient: requestRow.CUSTOMER_PHONE,
+            recipient: requestRow.CUSTOMER_PHONE || '9999999999',
             channel: 'SMS',
             templateCode: 'SMS_7_SERVICE_CANCELLED',
             messageBody: smsBody,
             isEncrypted: 'N',
           },
           conn
-        )
-        : undefined;
+        );
 
         // Auto-release any active warehouse part reservations for this cancelled job
         await inventoryService.autoReleaseJobReservations(
@@ -2119,7 +2297,7 @@ export class Job360Service {
 
         await conn.commit();
 
-        if (outboxRecord) notificationService.processNotification(outboxRecord).catch(() => {});
+        notificationService.processNotification(outboxRecord).catch(() => { });
 
         return {
           success: true,

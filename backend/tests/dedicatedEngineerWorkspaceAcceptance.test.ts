@@ -716,19 +716,35 @@ describe('P0 — Dedicated Field Engineer Workspace, Assigned Job Visibility & A
 
     expect(customerHappyCode).toBeDefined();
 
-    // 4. Verify Happy Code to close complaint
+    // 4. Verify Happy Code (Step 1 -> REPAIR_COMPLETED)
     const closeRes = await request(app)
       .post(`/api/v1/asf/jobs/${primaryRequestId}/closure/verify`)
       .set('Cookie', sessions.engineer.cookie)
       .set('x-csrf-token', sessions.engineer.csrf)
       .send({
         happyCode: customerHappyCode!,
-        customerRating: 5,
-        customerFeedback: 'Excellent and speedy service',
       });
 
     expect(closeRes.status).toBe(200);
     expect(closeRes.body.success).toBe(true);
+    expect(closeRes.body.data.status).toBe('REPAIR_COMPLETED');
+
+    // 5. Responsible Service Center reviews completed repair and closes complaint (Step 2 -> CLOSED)
+    const reviewRes = await request(app)
+      .post(`/api/v1/asf/jobs/${primaryRequestId}/review-closure`)
+      .set('Cookie', sessions.serviceCenter.cookie)
+      .set('x-csrf-token', sessions.serviceCenter.csrf)
+      .send({
+        remarks: 'ASF reviewed completed repair and approved final closure.',
+        feedback: {
+          rating: 5,
+          feedbackRemarks: 'Excellent and speedy service',
+        },
+      });
+
+    expect(reviewRes.status).toBe(200);
+    expect(reviewRes.body.success).toBe(true);
+    expect(reviewRes.body.data.status).toBe('CLOSED');
 
     // Scenario 14: Verify it moves to Completed tab
     const completedTabRes = await request(app)

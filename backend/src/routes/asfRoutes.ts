@@ -307,6 +307,17 @@ asfRoutes.post(
 );
 
 /**
+ * POST /api/v1/asf/jobs/:id/review-closure
+ * Responsible ASF center reviews technician's completed repair and permanently closes complaint.
+ */
+asfRoutes.post(
+  '/jobs/:id/review-closure',
+  requireCsrf,
+  requireAnyPermission('asf:manage', 'asf:read', 'calls:close'),
+  job360Controller.reviewClosure.bind(job360Controller)
+);
+
+/**
  * POST /api/v1/asf/jobs/:id/feedback
  * Records CSAT star rating and quality analysis feedback.
  */

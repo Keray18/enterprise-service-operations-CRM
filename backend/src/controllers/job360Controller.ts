@@ -13,6 +13,7 @@ import {
   recordDiagnosisSchema,
   recordRepairSchema,
   reviewCancellationRequestSchema,
+  reviewClosureSchema,
   reviewReplacementRequestSchema,
   submitFeedbackSchema,
   uploadAttachmentSchema,
@@ -292,6 +293,25 @@ export class Job360Controller {
       }
       const validated = verifyHappyCodeSchema.parse(req.body);
       const data = await job360Service.verifyHappyCodeAndClose(id, validated, actor);
+      res.json({
+        success: true,
+        data,
+        message: data.message,
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async reviewClosure(req: Request, res: Response, next: NextFunction) {
+    try {
+      const actor = req.user as AuthenticatedUser;
+      const id = req.params.id as string;
+      if (!id) {
+        throw new AppError('Job ID is required', 400, 'BAD_REQUEST');
+      }
+      const validated = reviewClosureSchema.parse(req.body ?? {});
+      const data = await job360Service.reviewRepairClosure(id, validated, actor);
       res.json({
         success: true,
         data,

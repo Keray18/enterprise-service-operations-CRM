@@ -655,7 +655,7 @@ describe('P0 Operational Workflow Activation — End-to-End Persona Verification
 
       expect(customerHappyCode).toBeDefined();
 
-      // Verify Happy Code
+      // Verify Happy Code (Step 1 -> REPAIR_COMPLETED)
       const verifyRes = await request(app)
         .post(`/api/v1/asf/jobs/${createdRequestId}/closure/verify`)
         .set('Cookie', sessions.engineer.cookie)
@@ -663,7 +663,17 @@ describe('P0 Operational Workflow Activation — End-to-End Persona Verification
         .send({ happyCode: customerHappyCode! });
 
       expect(verifyRes.status).toBe(200);
-      expect(verifyRes.body.data.status).toBe('CLOSED');
+      expect(verifyRes.body.data.status).toBe('REPAIR_COMPLETED');
+
+      // Responsible ASF reviews completed repair and closes complaint (Step 2 -> CLOSED)
+      const reviewRes = await request(app)
+        .post(`/api/v1/asf/jobs/${createdRequestId}/review-closure`)
+        .set('Cookie', sessions.serviceCenter.cookie)
+        .set('X-CSRF-Token', sessions.serviceCenter.csrf)
+        .send({ remarks: 'Service center verified repair and approved closure.' });
+
+      expect(reviewRes.status).toBe(200);
+      expect(reviewRes.body.data.status).toBe('CLOSED');
 
       // Verify CLOSED state in DB
       const finalSr = await serviceRequestRepository.findById(createdRequestId);

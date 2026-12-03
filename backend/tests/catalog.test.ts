@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
-import { closeOraclePool } from '../src/database/oraclePool.js';
+import { closeOraclePool, getOracleConnection } from '../src/database/oraclePool.js';
 import { auditRepository } from '../src/database/repositories/auditRepository.js';
 import { brandRepository } from '../src/database/repositories/brandRepository.js';
 import { modelRepository } from '../src/database/repositories/modelRepository.js';
@@ -29,6 +29,20 @@ describe('Catalog Masters & Management (Phase 1B.1)', () => {
   let whSessionCookie: string;
 
   beforeAll(async () => {
+    // Clean up any residual test users from prior runs
+    const conn = await getOracleConnection();
+    try {
+      const usernames = ['catalog_admin_test', 'catalog_cc_test', 'catalog_wh_test'];
+      for (const u of usernames) {
+        await conn.execute(`DELETE FROM USER_ROLES WHERE USER_ID IN (SELECT USER_ID FROM APP_USERS WHERE USERNAME = :u)`, { u });
+        await conn.execute(`DELETE FROM USER_SESSIONS WHERE USER_ID IN (SELECT USER_ID FROM APP_USERS WHERE USERNAME = :u)`, { u });
+        await conn.execute(`DELETE FROM APP_USERS WHERE USERNAME = :u`, { u });
+      }
+      await conn.commit();
+    } finally {
+      await conn.close();
+    }
+
     // 1. Setup Admin user
     const adminHash = await hashPassword(ADMIN_PASS);
     await userRepository.createUser({
@@ -85,10 +99,10 @@ describe('Catalog Masters & Management (Phase 1B.1)', () => {
   });
 
   afterAll(async () => {
-    await userRepository.deleteUser(adminUserId).catch(() => {});
-    await userRepository.deleteUser(ccUserId).catch(() => {});
-    await userRepository.deleteUser(whUserId).catch(() => {});
-    await closeOraclePool().catch(() => {});
+    await userRepository.deleteUser(adminUserId).catch(() => { });
+    await userRepository.deleteUser(ccUserId).catch(() => { });
+    await userRepository.deleteUser(whUserId).catch(() => { });
+    await closeOraclePool().catch(() => { });
   });
 
   // ============================================================================
@@ -463,18 +477,19 @@ describe('Catalog Masters & Management (Phase 1B.1)', () => {
     it('Prevents activating model if parent brand is deactivated (400)', async () => {
       // Deactivate parent brand
       await brandRepository.setBrandActive(activeBrandId, 'N');
+      try {
+        const res = await request(app)
+          .patch(`/api/v1/catalog/models/${createdModelId}/status`)
+          .set('Cookie', adminSessionCookie)
+          .set('x-csrf-token', adminCsrfToken)
+          .send({ isActive: 'Y' });
 
-      const res = await request(app)
-        .patch(`/api/v1/catalog/models/${createdModelId}/status`)
-        .set('Cookie', adminSessionCookie)
-        .set('x-csrf-token', adminCsrfToken)
-        .send({ isActive: 'Y' });
-
-      expect(res.status).toBe(400);
-      expect(res.body.error.code).toBe('INACTIVE_RELATION');
-
-      // Restore brand active
-      await brandRepository.setBrandActive(activeBrandId, 'Y');
+        expect(res.status).toBe(400);
+        expect(res.body.error.code).toBe('INACTIVE_RELATION');
+      } finally {
+        // Restore brand active even if the assertion fails
+        await brandRepository.setBrandActive(activeBrandId, 'Y');
+      }
     });
   });
 

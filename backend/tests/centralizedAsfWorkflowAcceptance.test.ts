@@ -507,7 +507,7 @@ describe('P0 Centralized Service Center Assignment & End-to-End Operational Work
       expect(happyClosureOtp).toMatch(/^\d{6}$/);
     });
 
-    it('A9. Call Center verifies customer Happy Code and finalizes closure', async () => {
+    it('A9. Engineer verifies customer Happy Code and Service Center finalizes closure', async () => {
       const verifyRes = await request(app)
         .post(`/api/v1/asf/jobs/${happyRequestId}/closure/verify`)
         .set('Cookie', sessions.engineer.cookie)
@@ -518,7 +518,17 @@ describe('P0 Centralized Service Center Assignment & End-to-End Operational Work
 
       expect(verifyRes.status).toBe(200);
       expect(verifyRes.body.success).toBe(true);
-      expect(verifyRes.body.data.status).toBe('CLOSED');
+      expect(verifyRes.body.data.status).toBe('REPAIR_COMPLETED');
+
+      const reviewRes = await request(app)
+        .post(`/api/v1/asf/jobs/${happyRequestId}/review-closure`)
+        .set('Cookie', sessions.serviceCenter.cookie)
+        .set('x-csrf-token', sessions.serviceCenter.csrf)
+        .send({ remarks: 'Reviewed completed repair and finalized closure.' });
+
+      expect(reviewRes.status).toBe(200);
+      expect(reviewRes.body.success).toBe(true);
+      expect(reviewRes.body.data.status).toBe('CLOSED');
 
       // Verify CLOSED in DB
       const finalSr = await serviceRequestRepository.findById(happyRequestId);

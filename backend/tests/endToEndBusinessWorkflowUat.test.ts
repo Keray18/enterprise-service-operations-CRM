@@ -640,13 +640,21 @@ describe('End-to-End Business UAT: Full CRM Service, Supply Chain & Financial Li
 
     expect(customerHappyCode).toBeDefined();
 
-    // 4. Technician verifies customer Happy Code and permanently closes call
+    // 4. Technician verifies customer Happy Code (Step 1 -> REPAIR_COMPLETED)
     const closureResult = await job360Service.verifyHappyCodeAndClose(
       testServiceRequestId,
       { happyCode: customerHappyCode! },
       technicianActor
     );
-    expect(closureResult.status).toBe('CLOSED');
+    expect(closureResult.status).toBe('REPAIR_COMPLETED');
+
+    // 5. Responsible ASF manager reviews and permanently closes complaint (Step 2 -> CLOSED)
+    const reviewResult = await job360Service.reviewRepairClosure(
+      testServiceRequestId,
+      { remarks: 'Mumbai ASF verified repair completion and authorized final closure.' },
+      { ...asfManagerActor, locationId: mumbaiAsfId }
+    );
+    expect(reviewResult.status).toBe('CLOSED');
 
     const closedSr = await serviceRequestRepository.findById(testServiceRequestId);
     expect(closedSr?.status).toBe('CLOSED');

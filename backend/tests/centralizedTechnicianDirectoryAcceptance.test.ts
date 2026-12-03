@@ -101,6 +101,11 @@ describe('P0 Centralized Technician Directory & Manual Assignment Recovery Accep
         `UPDATE APP_USERS SET LOCATION_ID = :locId, IS_ACTIVE = 'Y' WHERE USER_ID = :engId`,
         { locId: defaultAsfLocId, engId: engineerUserId }
       );
+      // Ensure pincode 400001 routes to defaultAsfLocId
+      await conn.execute(
+        `UPDATE PINCODES SET DEFAULT_ASF_ID = :defId, IS_SERVICEABLE = 'Y' WHERE PINCODE = '400001'`,
+        { defId: defaultAsfLocId }
+      );
 
       // Create or find an inactive engineer for Scenario 3
       const inactEngRes: any = await conn.execute(
@@ -193,6 +198,9 @@ describe('P0 Centralized Technician Directory & Manual Assignment Recovery Accep
       await conn.execute(
         `UPDATE APP_USERS SET LOCATION_ID = :locId WHERE USER_ID = :engId`,
         { locId: defaultAsfLocId, engId: engineerUserId }
+      );
+      await conn.execute(
+        `UPDATE PINCODES SET DEFAULT_ASF_ID = '00000000-0000-0000-0004-000000000001' WHERE PINCODE = '400001'`
       );
       await conn.commit();
     } finally {

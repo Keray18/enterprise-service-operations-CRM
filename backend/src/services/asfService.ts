@@ -736,7 +736,7 @@ export class AsfService {
       await conn.commit();
 
       if (outboxItem) {
-        notificationService.processNotification(outboxItem).catch(() => {});
+        notificationService.processNotification(outboxItem).catch(() => { });
       }
 
       const allowDevOtp =
@@ -778,6 +778,13 @@ export class AsfService {
         throw new AppError(`Service Request ${input.requestId} not found`, 404, 'NOT_FOUND');
       }
 
+      // Authorization: if user has ENGINEER role, they must be the assigned engineer
+      const isEngineer = actor.roles.includes('ENGINEER');
+      const isAdmin = actor.roles.includes('ADMIN');
+      if (isEngineer && !isAdmin && existing.assignedEngineerId !== actor.userId) {
+        throw new AppError('Access denied: You are not the assigned field engineer for this ticket', 403, 'FORBIDDEN_TECHNICIAN');
+      }
+
       // Check current state
       if (existing.status !== 'APPOINTMENT_SCHEDULED') {
         throw new AppError(
@@ -785,13 +792,6 @@ export class AsfService {
           400,
           'INVALID_STATUS'
         );
-      }
-
-      // Authorization: if user has ENGINEER role, they must be the assigned engineer
-      const isEngineer = actor.roles.includes('ENGINEER');
-      const isAdmin = actor.roles.includes('ADMIN');
-      if (isEngineer && !isAdmin && existing.assignedEngineerId !== actor.userId) {
-        throw new AppError('Access denied: You are not the assigned field engineer for this ticket', 403, 'FORBIDDEN_TECHNICIAN');
       }
 
       // Verification secret check
@@ -914,7 +914,7 @@ export class AsfService {
       await conn.commit();
 
       if (outboxCompletion) {
-        notificationService.processNotification(outboxCompletion).catch(() => {});
+        notificationService.processNotification(outboxCompletion).catch(() => { });
       }
 
       const updated = await serviceRequestRepository.findById(input.requestId);

@@ -347,6 +347,7 @@ export interface Job360DetailResponse {
     canInitiateClosure: boolean;
     canRegenerateHappyCode: boolean;
     canVerifyHappyCode: boolean;
+    canReviewClosure?: boolean;
     canSubmitFeedback: boolean;
     canRequestReplacement: boolean;
     canApproveReplacement: boolean;

@@ -35,7 +35,7 @@ function mapRowToNotification(row: any, sanitizeForApi = false): NotificationOut
     encryptedPayload: sanitizeForApi ? undefined : (row.ENCRYPTED_PAYLOAD || undefined),
     encryptionIv: sanitizeForApi ? undefined : (row.ENCRYPTION_IV || undefined),
     authTag: sanitizeForApi ? undefined : (row.AUTH_TAG || undefined),
-    keyVersion: row.KEY_VERSION || undefined,
+    keyVersion: sanitizeForApi ? undefined : (row.KEY_VERSION || undefined),
     status: row.STATUS,
     providerMessageId: row.PROVIDER_MESSAGE_ID || undefined,
     errorMessage: row.ERROR_MESSAGE || undefined,
@@ -163,6 +163,7 @@ export class NotificationRepository {
       keyVersion: input.keyVersion,
       status,
       retryCount: 0,
+      scheduledFor: input.scheduledFor,
       createdAt: new Date(),
     };
   }
@@ -264,7 +265,7 @@ export class NotificationRepository {
    * Retrieves sanitized notifications for a service request for audit / history APIs.
    * Redacts sensitive OTP payloads and completely strips ciphertext and cryptographic metadata.
    */
-  async listByRequestId(requestId: string): Promise<NotificationOutboxRecord[]> {
+  async listByRequestId(requestId: string, includeEncrypted = false): Promise<NotificationOutboxRecord[]> {
     const conn = await getOracleConnection();
     try {
       const sql = `
@@ -276,6 +277,11 @@ export class NotificationRepository {
           TEMPLATE_CODE,
           MESSAGE_BODY,
           IS_ENCRYPTED,
+          ENCRYPTED_PAYLOAD,
+          ENCRYPTION_IV,
+          AUTH_TAG,
+          KEY_VERSION,
+          SCHEDULED_FOR,
           STATUS,
           PROVIDER_MESSAGE_ID,
           ERROR_MESSAGE,
@@ -288,7 +294,7 @@ export class NotificationRepository {
       `;
 
       const result = await conn.execute<any>(sql, { requestId }, { outFormat: oracledb.OUT_FORMAT_OBJECT });
-      return (result.rows || []).map((row) => mapRowToNotification(row, true));
+      return (result.rows || []).map((row) => mapRowToNotification(row, !includeEncrypted));
     } finally {
       await conn.close();
     }

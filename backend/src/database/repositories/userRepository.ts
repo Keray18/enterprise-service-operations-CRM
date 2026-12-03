@@ -404,6 +404,7 @@ export class UserRepository {
           phoneNumber: row.PHONE_NUMBER || undefined,
           email: row.EMAIL || undefined,
           isActive: row.IS_ACTIVE || 'Y',
+          locationId: row.HOME_LOCATION_ID || undefined,
           homeLocationId: row.HOME_LOCATION_ID || undefined,
           homeLocationCode: row.HOME_LOCATION_CODE || undefined,
           homeLocationName: row.HOME_LOCATION_NAME || undefined,

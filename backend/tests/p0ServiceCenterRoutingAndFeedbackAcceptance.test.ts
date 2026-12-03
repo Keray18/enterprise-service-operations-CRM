@@ -517,12 +517,22 @@ describe('P0 — Service Center Routing Correction, Secure Dev OTP Preview & Pos
       });
 
     expect(verifyRes.status).toBe(200);
-    expect(verifyRes.body.data.status).toBe('CLOSED');
-    expect(verifyRes.body.data.feedbackToken).toBeDefined();
-    expect(verifyRes.body.data.feedbackUrl).toBeDefined();
+    expect(verifyRes.body.data.status).toBe('REPAIR_COMPLETED');
 
-    rawFeedbackToken = verifyRes.body.data.feedbackToken;
-    feedbackTokenUrl = verifyRes.body.data.feedbackUrl;
+    // Responsible ASF Manager reviews and confirms repair closure
+    const reviewRes = await request(app)
+      .post(`/api/v1/asf/jobs/${createdRequestId}/review-closure`)
+      .set('Cookie', asfSessionCookie)
+      .set('x-csrf-token', asfCsrfToken)
+      .send({ action: 'APPROVE', remarks: 'Reviewed and confirmed repair' });
+
+    expect(reviewRes.status).toBe(200);
+    expect(reviewRes.body.data.status).toBe('CLOSED');
+    expect(reviewRes.body.data.feedbackToken).toBeDefined();
+    expect(reviewRes.body.data.feedbackUrl).toBeDefined();
+
+    rawFeedbackToken = reviewRes.body.data.feedbackToken;
+    feedbackTokenUrl = reviewRes.body.data.feedbackUrl;
 
     const sr = await serviceRequestRepository.findById(createdRequestId);
     expect(sr?.status).toBe('CLOSED');

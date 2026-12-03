@@ -443,7 +443,8 @@ describe('Phase 2C — Happy Code Closure, Customer Feedback, Replacement & Canc
       const sms4Msg = sentMsgs.find((m) => m.templateCode === 'SMS_4_CALL_CLOSURE');
       expect(sms4Msg).toBeDefined();
       expect(sms4Msg!.messageBody).toContain(sr.jobNumber);
-      expect(sms4Msg!.messageBody).toContain('share happy code #');
+      expect(sms4Msg!.messageBody).toContain('Completion Happy Code #');
+      expect(sms4Msg!.messageBody).toContain('only after successful service completion');
       expect(sms4Msg!.messageBody).toMatch(/\b\d{6}\b/);
     });
   });
@@ -601,13 +602,21 @@ describe('Phase 2C — Happy Code Closure, Customer Feedback, Replacement & Canc
 
       expect(verifyRes.status).toBe(200);
       expect(verifyRes.body.success).toBe(true);
-      expect(verifyRes.body.data.status).toBe('CLOSED');
+      expect(verifyRes.body.data.status).toBe('REPAIR_COMPLETED');
+
+      // Step 2: Responsible ASF reviews and permanently closes call
+      const reviewRes = await request(app)
+        .post(`/api/v1/asf/jobs/${sr.requestId}/review-closure`)
+        .set('Cookie', asfCookie)
+        .set('x-csrf-token', asfCsrf)
+        .send({ remarks: 'ASF review verified and approved.' });
+      expect(reviewRes.status).toBe(200);
+      expect(reviewRes.body.data.status).toBe('CLOSED');
 
       // Check DB records
       const updatedSr = await serviceRequestRepository.findById(sr.requestId);
       expect(updatedSr?.status).toBe('CLOSED');
       expect(updatedSr?.closedAt).toBeDefined();
-      expect(updatedSr?.closedBy).toBe(engineerUserId1);
 
       // Check verification record marked verified
       const ver = await verificationRepository.findByRequestId(sr.requestId);
@@ -623,7 +632,7 @@ describe('Phase 2C — Happy Code Closure, Customer Feedback, Replacement & Canc
       const events = await serviceRequestEventRepository.listEventsByRequestId(sr.requestId);
       const closedEvent = events.find((e) => e.eventType === 'CLOSED');
       expect(closedEvent).toBeDefined();
-      expect(closedEvent?.fromState).toBe('CALL_CLOSURE_SUBMITTED');
+      expect(closedEvent?.fromState).toBe('REPAIR_COMPLETED');
       expect(closedEvent?.toState).toBe('CLOSED');
 
       // Attempt repeat verification on already closed ticket -> 409

@@ -133,6 +133,11 @@ export const submitFeedbackSchema = z.object({
   qualityAnalysis: z.string().max(1000).optional(),
 });
 
+export const reviewClosureSchema = z.object({
+  remarks: z.string().max(1000).optional(),
+  feedback: submitFeedbackSchema.optional(),
+});
+
 export const createReplacementRequestSchema = z.object({
   reasonCode: z.enum([
     'REASON_1',
